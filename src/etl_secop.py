@@ -77,7 +77,7 @@ def limpiar_y_modelar(df_raw: pd.DataFrame) -> dict:
     df["es_pyme"] = df["es_pyme"].fillna("No").astype(str).str.strip().str.capitalize()
 
     df["pct_ejecucion_pago"] = (df["valor_pagado"] / df["valor_del_contrato"]).round(4)
-    df["supera_valor_inicial"] = (df["valor_pagado"] > df["valor_del_contrato"] + 1).astype(int)
+    df["supera_valor_inicial"] = (df["valor_pagado"] > df["valor_del_contrato"]).astype(int)
 
     dim_entidades = (
         df[["nombre_entidad", "departamento", "ciudad", "sector"]]
