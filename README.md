@@ -52,7 +52,7 @@ También disponible en versión PDF: [`docs/dashboard_secop.pdf`](docs/dashboard
 | Entidad | Contratos | Monto contratado (COP) | % del total | Pagado (COP) | % ejecución |
 | :--- | ---: | ---: | ---: | ---: | ---: |
 | `DISTRITO ESPECIAL INDUSTRIAL Y PORTUARIO DE BARRANQUILLA` | 17.545 | $3.821.239.824.773,21 | 48,14 % | $119.244.493.303,21 | 3,12 % |
-| `DEPARTAMENTO DEL ATLANTICO**` | 5.341 | $1.034.208.888.223,50 | 13,03 % | $92.822.471.824,04 | 8,98 % |
+| `DEPARTAMENTO DEL ATLANTICO` | 5.341 | $1.034.208.888.223,50 | 13,03 % | $92.822.471.824,04 | 8,98 % |
 | `MUNICIPIO DE SOLEDAD` | 3.004 | $626.504.245.798,70 | 7,89 % | $1.162.848.235,00 | 0,19 % |
 | `ICBF REGIONAL ATLANTICO` | 1.073 | $337.677.195.437,66 | 4,25 % | $3.962.773.386,40 | 1,17 % |
 | `ALCALDIA DE SANTO TOMAS; ATLANTICO` | 506 | $295.623.735.644,20 | 3,72 % | $6.180.427.251,00 | 2,09 % |
@@ -105,7 +105,7 @@ La distribución de duración está sesgada por valores extremos (media `138,11`
 * `CO1.PCCNTR.8789653` (`2026-01-15`): `3.864` días (~`10,6` años) por `$35.700.000` (`En ejecución`).
 * `CO1.PCCNTR.9283110` (`2026-01-30`): `3.712` días (~`10,2` años) por `$11.000.000` (`Modificado`).
 * `CO1.PCCNTR.8721214` (`2025-12-24`, Consorcio Metro Estadio): `3.651` días (~`10` años) por `$279.346.013.479` (`Modificado`).
-* El nombre `DEPARTAMENTO DEL ATLANTICO**` conserva asteriscos provenientes del registro original en `datos.gov.co`.
+* En el origen (`datos.gov.co`, CSV y SQLite), `DEPARTAMENTO DEL ATLANTICO**` conserva asteriscos finales; se limpió en Power Query para la capa visual del tablero.
 
 ---
 
