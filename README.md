@@ -74,4 +74,100 @@ También disponible en versión PDF: [`docs/dashboard_secop.pdf`](docs/dashboard
 * **Estacionalidad de apertura:** enero de 2026 concentra el mayor pico de monto y volumen de contratación del periodo analizado.
 * **Estado contractual:** `En ejecución` (`33.757` | `67,68 %`), `Modificado` (`11.338` | `22,73 %`), `Cerrado` (`2.474` | `4,96 %`), `Aprobado` (`1.363` | `2,73 %`), `Terminado` (`678` | `1,36 %`), `Cedido` (`234` | `0,47 %`) y `Suspendido` (`33` | `0,07 %`). Destaca `ICBF REGIONAL ATLANTICO` con `59,83 %` de sus contratos en estado `Modificado` (consulta SQL 1).
 * **Origen de los recursos:** `DISTRIBUIDO` agrupa `42.563` contratos (`$7,35 bill.`, `92,55 %`) frente a `RECURSOS PROPIOS` con `7.314` contratos (`$0,59 bill.`, `7,45 %`).
-* **Participación de PyMEs (consulta SQL 3):** los proveedores marcados como `Si` adjudican `4.711` contratos por `$1.425,13 mil M` (`17,95 %` del monto) con una ejecución financiera de `8,78 %`, frente a `45.
+* **Participación de PyMEs (consulta SQL 3):** los proveedores marcados como `Si` adjudican `4.711` contratos por `$1.425,13 mil M` (`17,95 %` del monto) con una ejecución financiera de `8,78 %`, frente a `45.166` contratos, `$6.512,52 mil M` (`82,05 %`) y `5,73 %` de ejecución en `No`.
+* **Concentración y ejecución:** la concentración presupuestal en la capital y en las 5 entidades principales es descriptiva y no implica por sí sola irregularidad. De igual forma, el bajo `% Ejecución Financiera` (`6,28 %`) y el `71,98 %` sin pago registrado pueden reflejar contratos aún `En ejecución` (`67,68 %`), etapas previas al primer desembolso o rezagos de actualización en SECOP II.
+* **Caso focal en Santo Tomás:** la `ALCALDIA DE SANTO TOMAS; ATLANTICO` concentra el `99,47 %` de su presupuesto en contratación directa, y la `ASOCIACION DE JUNTAS DE ACCION COMUNAL DEL MUNICIPIO DE SANTO TOMAS` figura en el Top 8 departamental de proveedores (`6` contratos por `$282.868.769.011`, `0,09 %` de ejecución pagada).
+* **Entidades públicas como proveedores:** `DISTRITO ESPECIAL INDUSTRIAL Y PORTUARIO DE BARRANQUILLA` aparece también en el Top 8 de proveedores (`$0,11 bill.`), consistente con convenios interadministrativos.
+
+---
+
+## Auditoría técnica y calidad de datos
+
+### 1. Bug de localización decimal en Power Query (`"es"` vs `"en-US"`)
+Al importar `fact_contratos.csv` (punto decimal `.`) con configuración regional `"es"`, Power Query interpretaba los puntos como separadores de miles y multiplicaba los valores según la cantidad de decimales:
+* `CO1.PCCNTR.9542672`: `97049306811.19` pasó a `9704930681119` (**×100**).
+* `CO1.PCCNTR.10105723`: `379774826220.0` pasó a `3797748262200` (**×10**).
+* `CO1.PCCNTR.9991604` (`pct_ejecucion_pago`): `0.0003` pasó a `3` (**×10.000**).
+
+Esto infló `Monto Contratado` en **16,01×** (`$127,10 bill.` vs. `$7,94 bill.`), `Monto Pagado` en **21,62×** (`$10,77 bill.` vs. `$498,30 mil M`) y distorsionó los rankings y la participación de contratación directa (`35,65 %` vs. **`51,06 %`** real). Se corrigió en el código M de Power Query tipando explícitamente `valor_del_contrato`, `valor_pagado` y `pct_ejecucion_pago` como `type number` con cultura `"en-US"`.
+
+### 2. Revisión de la bandera `supera_valor_inicial`
+En `src/etl_secop.py` (línea 80), la columna evalúa `valor_pagado > valor_del_contrato` (sin tolerancia). Solo `3` de los `49.877` contratos del corte `2026-12-13` la activan:
+* `CO1.PCCNTR.8347641` (`+$0,10` COP): diferencia de redondeo al peso.
+* `CO1.PCCNTR.8367374` (`+$20.317,00` COP): ajuste menor en liquidación (`+0,09 %`).
+* `CO1.PCCNTR.8311729` (`+$40.000,00` COP): ajuste menor en cesión (`+0,24 %`).
+
+Por rigor analítico, la Página 3 reemplaza ese indicador por **`Contratos Modificados`** / **`% Modificados`** basados en `estado_contrato = "Modificado"`.
+
+### 3. Duraciones extremas y texto crudo en origen (registros por validar)
+La distribución de duración está sesgada por valores extremos (media `138,11` días vs. mediana `121` días; `p99 = 425` días):
+* `CO1.PCCNTR.9525574` (`2026-10-19`): `10.813` días (~`29,6` años) por `$0,01` COP (`En ejecución`).
+* `CO1.PCCNTR.8789653` (`2026-01-15`): `3.864` días (~`10,6` años) por `$35.700.000` (`En ejecución`).
+* `CO1.PCCNTR.9283110` (`2026-01-30`): `3.712` días (~`10,2` años) por `$11.000.000` (`Modificado`).
+* `CO1.PCCNTR.8721214` (`2025-12-24`, Consorcio Metro Estadio): `3.651` días (~`10` años) por `$279.346.013.479` (`Modificado`).
+* El nombre `DEPARTAMENTO DEL ATLANTICO**` conserva asteriscos provenientes del registro original en `datos.gov.co`.
+
+---
+
+## Arquitectura del modelo y estructura del repositorio
+
+Modelo en estrella con relaciones `1:*` (detección automática desactivada) y tabla dedicada `_Medidas` para los cálculos DAX:
+* **Tabla de hechos:** `fact_contratos.csv` (`49.877` filas)
+* **Dimensiones:** `dim_entidades.csv` (`84`), `dim_proveedores.csv` (`25.333`) y `dim_calendario` (generada en DAX)
+* **Medidas principales (`_Medidas`):** `Monto Contratado`, `Monto Pagado`, `% Ejecución Financiera`, `Total Contratos`, `Duración Promedio`, `% Contratación Directa`, `Entidades Activas`, `Proveedores Únicos`, `Ticket Promedio`, `Contratos Sin Pago`, `% Sin Pago`, `Contratos Modificados` y `% Modificados`.
+
+```text
+secop-atlantico-bi/
+├── data/
+│   └── processed/
+│       ├── audit_report.json
+│       ├── dim_entidades.csv
+│       ├── dim_proveedores.csv
+│       ├── fact_contratos.csv
+│       └── secop_atlantico.db
+├── docs/
+│   ├── dashboard_secop.pdf
+│   ├── pagina_1_resumen_ejecutivo.png
+│   ├── pagina_2_entidades_proveedores.png
+│   └── pagina_3_explorador_auditoria.png
+├── sql/
+│   └── kpi_queries.sql
+├── src/
+│   └── etl_secop.py
+├── .gitignore
+├── README.md
+├── requirements.txt
+└── secop.pbix
+```
+
+*(La carpeta `data/raw/` se excluye del control de versiones mediante `.gitignore`).*
+
+---
+
+## Cómo reproducir el proyecto
+
+1. **Instalar dependencias y ejecutar el pipeline ETL:**
+   ```powershell
+   pip install -r requirements.txt
+   python -u src/etl_secop.py
+   ```
+   *(Ten en cuenta que la API se actualiza diariamente; al re-ejecutar cambiarán la fecha de corte y los resultados frente al snapshot del `2026-12-13`).*
+2. **Ejecutar las consultas SQL sobre la base SQLite (`data/processed/secop_atlantico.db`):**
+   Abre `data/processed/secop_atlantico.db` en DB Browser for SQLite / DBeaver y ejecuta `sql/kpi_queries.sql`, o lánzalas con `sqlite3` desde Python.
+3. **Abrir el tablero en Power BI Desktop:**
+   Abre `secop.pbix`, actualiza la ruta local de origen de los CSV si difiere y pulsa **Actualizar**.
+
+---
+
+## Limitaciones y próximos pasos
+
+* **Paginación en el ETL:** implementar extracción con `$offset` para superar el techo actual de `50.000` registros y cubrir el periodo completo 2025–2026.
+* **Auditoría ampliada:** registrar en `audit_report.json` el desglose de descartes por regla de limpieza junto con los totales monetarios para reconciliación automática.
+* **Regla de sobrepago y adiciones:** incorporar tolerancia de `$1` COP en `supera_valor_inicial` (filtrando el redondeo de `$0,10`) y evaluar campos oficiales de adiciones presupuestales si se habilitan en la API.
+* **Versionado de dependencias:** fijar versiones exactas en `requirements.txt`.
+
+---
+
+## Autor
+
+**Luis Mario Quintero** — Estudiante de Ingeniería de Sistemas, Universidad Libre (Barranquilla, Colombia).
